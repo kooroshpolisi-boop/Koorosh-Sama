@@ -1,10 +1,3 @@
--- ============================================================
--- چت کوروش و سما — نسخه تقویت‌شده Supabase
--- Supabase → SQL Editor → New query → کل فایل را اجرا کن.
--- قبل از اجرا، رمز مشترک را در مقدار CHANGE-ME... عوض کن.
--- کدهای هویتی اولیه: کوروش = Kyro ، سما = Sunny
--- ============================================================
-
 create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists public.chat_secret (
@@ -29,7 +22,6 @@ create table if not exists public.chat_state (
   last_seen_id bigint not null default 0 check (last_seen_id >= 0)
 );
 
--- محدودکننده‌ی ساده‌ی سرعت ارسال برای هر هویت
 create table if not exists public.chat_send_limits (
   sender text primary key check (sender in ('koorosh','sama')),
   last_sent_at timestamptz not null
@@ -48,18 +40,15 @@ revoke all on public.chat_secret, public.chat_identity_codes, public.chat_messag
   public.chat_state, public.chat_send_limits from public, anon, authenticated;
 revoke all on sequence public.chat_messages_id_seq from public, anon, authenticated;
 
--- رمز مشترک خودتان را جایگزین کن؛ از رمز طولانی و غیرقابل حدس استفاده کن.
 insert into public.chat_secret (id, secret_hash)
-values (1, extensions.crypt('CHANGE-ME-TO-A-LONG-SECRET', extensions.gen_salt('bf', 12)))
+values (1, extensions.crypt('kooroshsama', extensions.gen_salt('bf', 12)))
 on conflict (id) do update set secret_hash = excluded.secret_hash;
 
--- کدهای مرحله‌ی اول؛ برای تغییرشان همین دو مقدار را عوض کن و فایل را دوباره اجرا کن.
 insert into public.chat_identity_codes (identity, code_hash) values
   ('koorosh', extensions.crypt('Kyro', extensions.gen_salt('bf', 12))),
   ('sama', extensions.crypt('Sunny', extensions.gen_salt('bf', 12)))
 on conflict (identity) do update set code_hash = excluded.code_hash;
 
--- حذف امضاهای قبلی تا اجرای مجدد فایل با نسخه‌ی قبلی تداخل نداشته باشد.
 drop function if exists public.chat_send(text, text, text);
 drop function if exists public.chat_poll(text, bigint, text);
 drop function if exists public.chat_mark(text, text, bigint);
@@ -121,7 +110,6 @@ begin
     raise exception 'invalid message';
   end if;
 
-  -- قفل تراکنشی جلوی ارسال هم‌زمان برای دور زدن محدودیت را می‌گیرد.
   perform pg_advisory_xact_lock(hashtext('chat_send:' || p_sender));
   select last_sent_at into last_sent from public.chat_send_limits where sender = p_sender;
   if last_sent is not null and clock_timestamp() - last_sent < interval '700 milliseconds' then
@@ -193,7 +181,6 @@ begin
 end;
 $$;
 
--- توابع فقط برای نقش anon قابل فراخوانی‌اند؛ PUBLIC و authenticated دسترسی ندارند.
 revoke all on function public.chat_check(text, text, text) from public, anon, authenticated;
 revoke all on function public.chat_send(text, text, text, text) from public, anon, authenticated;
 revoke all on function public.chat_poll(text, text, bigint, text) from public, anon, authenticated;
@@ -202,6 +189,3 @@ revoke all on function public.chat_mark(text, text, text, bigint) from public, a
 grant execute on function public.chat_send(text, text, text, text) to anon;
 grant execute on function public.chat_poll(text, text, bigint, text) to anon;
 grant execute on function public.chat_mark(text, text, text, bigint) to anon;
-
--- پاک کردن تاریخچه در صورت نیاز (دستی و اختیاری):
--- truncate table public.chat_messages restart identity;
