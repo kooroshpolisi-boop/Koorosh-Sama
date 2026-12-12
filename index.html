@@ -4621,7 +4621,7 @@
         let pick = me;
         Object.keys(NAMES).forEach(k => {
           const b = document.createElement("button"); b.type = "button"; b.textContent = NAMES[k]; b.setAttribute("aria-pressed", String(pick === k));
-          b.onclick = () => { pick = k; gateInp.placeholder = k === "sama" ? "کد هویتی سما" : "کد هویتی کوروش"; gateInp.value = ""; who.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); };
+          b.onclick = () => { pick = k; gateInp.placeholder = k === "sama" ? "کد هویتی شما🥹🎀" : "کد هویتی کوروش"; gateInp.value = ""; who.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); };
           who.appendChild(b);
         });
         const gateInp = document.createElement("input"); gateInp.type = "password"; gateInp.placeholder = pick === "sama" ? "کد هویتی سما" : (pick === "koorosh" ? "کد هویتی کوروش" : "اول حساب رو انتخاب کن"); gateInp.autocomplete = "off"; gateInp.value = "";
@@ -4630,10 +4630,10 @@
         const go = document.createElement("button"); go.type = "button"; go.className = "go"; go.textContent = "ورود 💬";
         const note = document.createElement("p"); note.className = "chat-note"; note.textContent = "کد هویتی و رمز فقط تا وقتی این صفحه بازه در حافظه می‌مونن و با بستن یا تازه‌سازی صفحه باید دوباره وارد بشن.";
         go.onclick = async () => {
-          if (pick !== "koorosh" && pick !== "sama") { e.textContent = "اول بگو کی هستی 🙂"; return; }
-          if (!gateInp.value.trim()) { e.textContent = "اول کد هویتی رو وارد کن"; return; }
-          if (!inp.value.trim()) { e.textContent = "رمز مشترک رو هم بنویس"; return; }
-          go.disabled = true; e.textContent = "در حال بررسی…";
+          if (pick !== "koorosh" && pick !== "sama") { e.textContent = "دخترم اول بزن رو اسکه قشنگ🥹"; return; }
+          if (!gateInp.value.trim()) { e.textContent = "اول کد هویتی رو وارد کن😘"; return; }
+          if (!inp.value.trim()) { e.textContent = "رمز مشترک رو الان بنویس فداتشم"; return; }
+          go.disabled = true; e.textContent = "در حال اتصال/بررسی😁";
           try {
             await rpc("chat_poll", { p_secret: inp.value, p_gate_code: gateInp.value, p_after: 0, p_me: pick });
             sess++; me = pick; gateCode = gateInp.value; secret = inp.value;
@@ -4687,7 +4687,7 @@
       el.down.addEventListener("click", () => { toBottom(); unseenBelow = 0; updateDown(); });
 
       // ---------- نوشتن ----------
-      const EMOJIS = ["❤️", "🥰", "😘", "😂", "🥹", "😭", "😍", "🫶", "💋", "🌹", "☕", "🌙", "✨", "🤗", "😴", "🍫"];
+      const EMOJIS = ["❤️", "🥰", "😘", "😂", "🥹", "😭", "😍", "🫶", "💋", "🌹", "☕", "🌙", "✨", "🤗", "😴", "🍫", "🎀", "🫂"];
       EMOJIS.forEach(x => {
         const b = document.createElement("button"); b.type = "button"; b.textContent = x; b.setAttribute("aria-label", x);
         b.onclick = () => {
@@ -4765,6 +4765,5 @@
       <button class="chat-send" id="chatSend" type="submit" aria-label="ارسال">➤</button>
     </form>
   </section>
-  <script src="./supabase-diagnostic.js"></script>
 </body>
 </html>
