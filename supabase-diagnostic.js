@@ -7,224 +7,251 @@
   const logs = [];
   const originalFetch = window.fetch.bind(window);
 
+  let root, panel, content, counter, toggle;
+  let isDragging = false;
+  let moved = false;
+  let startX = 0, startY = 0;
+  let initialX = 0, initialY = 0;
+  let posX = 12, posY = 90;
+
   const addLog = (entry) => {
     logs.push({
       time: new Date().toLocaleTimeString("fa-IR"),
       ...entry
     });
-
     if (logs.length > 200) logs.shift();
     renderLogs();
   };
 
-  const safeText = (value) => {
-    try {
-      return typeof value === "string"
-        ? value
-        : JSON.stringify(value);
-    } catch {
-      return String(value);
-    }
-  };
-
-  window.fetch = async function (...args) {
-    const request = args[0];
-    const url = typeof request === "string"
-      ? request
-      : request?.url || "";
-
+  window.fetch = async (...args) => {
+    const req = args[0];
+    const url = typeof req === "string" ? req : req?.url || "";
     const match = url.match(/\/rest\/v1\/rpc\/([^/?]+)/i);
 
-    if (!match) {
-      return originalFetch(...args);
-    }
+    if (!match) return originalFetch(...args);
 
-    const functionName = decodeURIComponent(match[1]);
+    const fn = decodeURIComponent(match[1]);
     const started = performance.now();
 
     try {
       const response = await originalFetch(...args);
-      const duration = Math.round(performance.now() - started);
-
-      let responseText = "";
+      let body = "";
 
       try {
-        responseText = await response.clone().text();
-      } catch (error) {
-        responseText = "خواندن پاسخ ناموفق بود: " + error.message;
+        body = await response.clone().text();
+      } catch (e) {
+        body = e.message;
       }
 
       addLog({
-        type: response.ok ? "success" : "http-error",
-        function: functionName,
+        type: response.ok ? "success" : "error",
+        function: fn,
         status: response.status,
-        duration,
-        response: responseText.slice(0, 3000)
+        duration: Math.round(performance.now() - started),
+        response: body.slice(0, 3000)
       });
 
       return response;
-    } catch (error) {
+    } catch (e) {
       addLog({
-        type: "network-error",
-        function: functionName,
+        type: "network",
+        function: fn,
         status: "NETWORK ERROR",
         duration: Math.round(performance.now() - started),
-        response: error?.message || String(error)
+        response: e.message || String(e)
       });
-
-      throw error;
+      throw e;
     }
   };
 
-  window.addEventListener("error", (event) => {
+  window.addEventListener("error", e => {
     addLog({
-      type: "javascript-error",
       function: "JavaScript",
       status: "JS ERROR",
-      response: event.message || "خطای ناشناخته",
-      source: event.filename || "",
-      line: event.lineno || 0
+      response: e.message
     });
   });
 
-  window.addEventListener("unhandledrejection", (event) => {
+  window.addEventListener("unhandledrejection", e => {
     addLog({
-      type: "promise-error",
       function: "Promise",
-      status: "UNHANDLED REJECTION",
-      response: safeText(event.reason)
+      status: "PROMISE ERROR",
+      response: String(e.reason)
     });
   });
-
-  let panel;
-  let content;
-  let counter;
 
   function renderLogs() {
     if (!content) return;
 
-    counter.textContent = String(logs.length);
+    counter.textContent = logs.length;
+    content.replaceChildren();
 
     if (!logs.length) {
-      content.textContent = "هنوز خطایی ثبت نشده است.";
+      content.textContent = "هنوز گزارشی ثبت نشده است.";
       return;
     }
 
-    content.replaceChildren();
-
-    logs.slice().reverse().forEach((item) => {
+    [...logs].reverse().forEach(item => {
       const card = document.createElement("div");
       card.style.cssText =
-        "padding:9px;margin:7px 0;border:1px solid #444;" +
-        "border-radius:8px;background:#171717;color:#eee;" +
-        "font-size:12px;direction:rtl;overflow-wrap:anywhere;";
+        "padding:9px;margin:7px 0;background:#191919;" +
+        "border:1px solid #444;border-radius:8px;" +
+        "color:white;font-size:12px;direction:rtl;";
 
-      const title = document.createElement("div");
-      title.style.cssText = "font-weight:bold;margin-bottom:5px;";
-      title.textContent =
+      const heading = document.createElement("b");
+      heading.textContent =
         `${item.time} | ${item.function} | ${item.status}`;
 
-      const details = document.createElement("pre");
-      details.style.cssText =
+      const detail = document.createElement("pre");
+      detail.style.cssText =
         "white-space:pre-wrap;overflow-wrap:anywhere;" +
-        "font:11px/1.7 monospace;color:#ddd;margin:0;";
+        "font:11px/1.7 monospace;color:#ddd;";
 
-      details.textContent = [
-        item.duration !== undefined
-          ? `زمان: ${item.duration}ms`
-          : "",
-        item.source ? `فایل: ${item.source}` : "",
-        item.line ? `خط: ${item.line}` : "",
-        item.response || ""
-      ].filter(Boolean).join("\n");
+      detail.textContent =
+        `زمان: ${item.duration ?? "-"}ms\n${item.response || ""}`;
 
-      card.append(title, details);
+      card.append(heading, detail);
       content.appendChild(card);
     });
   }
 
-  function createPanel() {
+  function applyPosition() {
+    const maxX = Math.max(0, innerWidth - root.offsetWidth);
+    const maxY = Math.max(0, innerHeight - root.offsetHeight);
+
+    posX = Math.max(0, Math.min(posX, maxX));
+    posY = Math.max(0, Math.min(posY, maxY));
+
+    root.style.left = posX + "px";
+    root.style.top = posY + "px";
+  }
+
+  function startDrag(e) {
+    if (e.target.closest("button") && e.target !== toggle) return;
+
+    isDragging = true;
+    moved = false;
+
+    const point = e.touches ? e.touches[0] : e;
+    startX = point.clientX;
+    startY = point.clientY;
+    initialX = posX;
+    initialY = posY;
+
+    root.style.transition = "none";
+
+    if (e.cancelable) e.preventDefault();
+  }
+
+  function moveDrag(e) {
+    if (!isDragging) return;
+
+    const point = e.touches ? e.touches[0] : e;
+    const dx = point.clientX - startX;
+    const dy = point.clientY - startY;
+
+    if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+
+    posX = initialX + dx;
+    posY = initialY + dy;
+
+    applyPosition();
+
+    if (e.cancelable) e.preventDefault();
+  }
+
+  function endDrag() {
+    if (!isDragging) return;
+
+    isDragging = false;
+    root.style.transition = "";
+
+    applyPosition();
+
+    if (moved) {
+      toggle.dataset.dragged = "true";
+      setTimeout(() => {
+        toggle.dataset.dragged = "false";
+      }, 250);
+    }
+  }
+
+  function create() {
     if (document.getElementById("supabase-diagnostic-widget")) return;
 
     const style = document.createElement("style");
     style.textContent = `
       #supabase-diagnostic-widget {
-        position: fixed !important;
-        top: 8px !important;
-        left: 8px !important;
-        right: auto !important;
-        bottom: auto !important;
-        z-index: 2147483000 !important;
-        direction: rtl !important;
-        font-family: Tahoma, sans-serif !important;
-        pointer-events: none !important;
-      }
-
-      #supabase-diagnostic-widget * {
-        box-sizing: border-box;
+        position:fixed !important;
+        left:12px;
+        top:90px;
+        z-index:2147483000 !important;
+        direction:rtl;
+        font-family:Tahoma,sans-serif;
+        width:max-content;
+        max-width:calc(100vw - 24px);
+        touch-action:none;
+        user-select:none;
+        -webkit-user-select:none;
       }
 
       #supabase-diagnostic-toggle {
-        pointer-events: auto !important;
-        border: 1px solid #555 !important;
-        border-radius: 20px !important;
-        background: #202124 !important;
-        color: white !important;
-        padding: 7px 12px !important;
-        font-size: 11px !important;
-        cursor: pointer !important;
-        box-shadow: 0 2px 9px #0005 !important;
+        background:#202124;
+        color:white;
+        border:1px solid #777;
+        border-radius:30px;
+        padding:10px 15px;
+        font-size:12px;
+        box-shadow:0 3px 12px #0008;
+        cursor:grab;
+        touch-action:none;
+        white-space:nowrap;
+      }
+
+      #supabase-diagnostic-toggle:active {
+        cursor:grabbing;
       }
 
       #supabase-diagnostic-panel {
-        pointer-events: auto !important;
-        display: none;
-        width: min(340px, calc(100vw - 16px)) !important;
-        max-height: 42vh !important;
-        margin-top: 7px !important;
-        overflow: hidden !important;
-        border: 1px solid #555 !important;
-        border-radius: 12px !important;
-        background: #101114 !important;
-        color: white !important;
-        box-shadow: 0 5px 22px #0008 !important;
+        display:none;
+        width:min(340px,calc(100vw - 24px));
+        max-height:45vh;
+        margin-top:7px;
+        overflow:hidden;
+        background:#101114;
+        border:1px solid #555;
+        border-radius:12px;
+        color:white;
+        box-shadow:0 5px 20px #0009;
+        touch-action:pan-y;
       }
 
       #supabase-diagnostic-panel.open {
-        display: block !important;
+        display:block;
       }
 
       #supabase-diagnostic-content {
-        max-height: 30vh !important;
-        overflow-y: auto !important;
-        padding: 8px !important;
+        max-height:34vh;
+        overflow-y:auto;
+        padding:8px;
+        touch-action:pan-y;
+        user-select:text;
+        -webkit-user-select:text;
       }
 
       #supabase-diagnostic-widget button {
-        font-family: Tahoma, sans-serif !important;
-      }
-
-      @media (max-width: 600px) {
-        #supabase-diagnostic-widget {
-          top: 6px !important;
-          left: 6px !important;
-        }
-
-        #supabase-diagnostic-panel {
-          width: min(310px, calc(100vw - 12px)) !important;
-        }
+        font-family:Tahoma,sans-serif;
       }
     `;
-
     document.head.appendChild(style);
 
-    const root = document.createElement("div");
+    root = document.createElement("div");
     root.id = "supabase-diagnostic-widget";
 
-    const toggle = document.createElement("button");
+    toggle = document.createElement("button");
     toggle.id = "supabase-diagnostic-toggle";
     toggle.type = "button";
-    toggle.textContent = "🔧 عیب‌یابی ";
+    toggle.textContent = "☰ عیب‌یابی ";
 
     counter = document.createElement("span");
     counter.textContent = "0";
@@ -235,40 +262,33 @@
 
     const toolbar = document.createElement("div");
     toolbar.style.cssText =
-      "display:flex;align-items:center;justify-content:space-between;" +
-      "gap:6px;padding:9px;border-bottom:1px solid #444;";
+      "display:flex;justify-content:space-between;" +
+      "align-items:center;padding:9px;gap:6px;" +
+      "border-bottom:1px solid #444;";
 
-    const heading = document.createElement("strong");
+    const heading = document.createElement("b");
     heading.textContent = "گزارش اتصال Supabase";
     heading.style.fontSize = "12px";
 
-    const buttons = document.createElement("div");
-    buttons.style.cssText = "display:flex;gap:5px;";
+    const actions = document.createElement("div");
+    actions.style.display = "flex";
+    actions.style.gap = "5px";
 
-    function makeButton(label, callback) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = label;
-      button.style.cssText =
-        "border:1px solid #555;border-radius:6px;" +
-        "background:#292929;color:white;padding:5px 8px;" +
-        "font-size:11px;cursor:pointer;";
-      button.addEventListener("click", callback);
-      return button;
+    function button(label, callback) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.style.cssText =
+        "background:#292929;color:white;border:1px solid #555;" +
+        "border-radius:6px;padding:6px;font-size:11px;";
+      b.addEventListener("click", callback);
+      return b;
     }
 
-    buttons.append(
-      makeButton("کپی گزارش", async () => {
-        const report = logs.map((item) =>
-          [
-            `[${item.time}]`,
-            item.function,
-            item.status,
-            item.duration !== undefined
-              ? `${item.duration}ms`
-              : "",
-            item.response || ""
-          ].filter(Boolean).join(" | ")
+    actions.append(
+      button("کپی گزارش", async () => {
+        const report = logs.map(x =>
+          `[${x.time}] ${x.function} | ${x.status}\n${x.response || ""}`
         ).join("\n\n");
 
         try {
@@ -277,15 +297,13 @@
           );
           alert("گزارش کپی شد.");
         } catch {
-          alert("کپی خودکار انجام نشد. گزارش را انتخاب و کپی کن.");
+          alert("امکان کپی خودکار وجود نداشت.");
         }
       }),
-      makeButton("بستن", () => {
-        panel.classList.remove("open");
-      })
+      button("بستن", () => panel.classList.remove("open"))
     );
 
-    toolbar.append(heading, buttons);
+    toolbar.append(heading, actions);
 
     content = document.createElement("div");
     content.id = "supabase-diagnostic-content";
@@ -295,19 +313,26 @@
     document.body.appendChild(root);
 
     toggle.addEventListener("click", () => {
+      if (toggle.dataset.dragged === "true") return;
       panel.classList.toggle("open");
     });
 
+    toggle.addEventListener("pointerdown", startDrag);
+    window.addEventListener("pointermove", moveDrag, { passive: false });
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+
+    window.addEventListener("resize", applyPosition);
+
+    applyPosition();
     renderLogs();
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", createPanel, {
-      once: true
-    });
+    document.addEventListener("DOMContentLoaded", create, { once: true });
   } else {
-    createPanel();
+    create();
   }
 
-  console.info("[Supabase Diagnostic] Installed successfully.");
+  console.info("[Supabase Diagnostic] Floating widget installed.");
 })();
